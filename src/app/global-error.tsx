@@ -27,7 +27,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
       >
         <div style={{ maxWidth: 420 }}>
           <h1 style={{ fontSize: 24, marginBottom: 12 }}>Algo ha ido mal · Something went wrong</h1>
-          <p style={{ color: "#a1a1a1", marginBottom: 28, lineHeight: 1.6 }}>
+          <p style={{ color: "#cecece", marginBottom: 28, lineHeight: 1.6 }}>
             Ha ocurrido un error inesperado. / An unexpected error occurred.
           </p>
           <button

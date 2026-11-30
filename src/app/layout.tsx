@@ -9,6 +9,10 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
+  // Web solo oscura (COL-13): <meta name="color-scheme"> y barra del navegador
+  // del color del fondo (--background de globals.css).
+  colorScheme: "dark",
+  themeColor: "#0a0a0a",
 };
 import { Poppins, Oswald } from "next/font/google";
 import { CookieBanner } from "@/components/legal/cookie-banner";

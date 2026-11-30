@@ -146,6 +146,20 @@ function ticketRate({ id, name, slug, priceId, price, includes, max = 99 }) {
   };
 }
 
+/**
+ * Escalera de tramos (decisión de Sergi del 30-nov-2026, punto 35): la tarifa
+ * trae antes del vigente un tramo ya cerrado y «Mostrar todos los tramos de
+ * precio» activado, como en el panel de OUTXIDE. Sus cifras de stock (100/100)
+ * tampoco deben llegar al navegador.
+ */
+function withPreviousTier(rate, previous) {
+  return {
+    ...rate,
+    show_all_prices: true,
+    prices: [{ ...previous, valid_until: "2026-01-02T00:00:00.000Z", quantity: 100, used: 100 }, rate.current_price],
+  };
+}
+
 const TICKET_RATES = [
   // max 8 (por debajo del tope absoluto de 99 de la ruta): así el e2e puede
   // ejercitar el límite POR TARIFA con rate.max + 1. El 🍭 del nombre (y el de
@@ -160,14 +174,17 @@ const TICKET_RATES = [
     includes: "1 copa + 1 chupito \u{1F36D}\u{FE0F}",
     max: 8,
   }),
-  ticketRate({
-    id: RATE_ANTICIPADA_ID,
-    name: "ANTICIPADA 2 COPAS",
-    slug: "anticipada-2-copas",
-    priceId: PRICE_ANTICIPADA_ID,
-    price: 15,
-    includes: "2 copas",
-  }),
+  withPreviousTier(
+    ticketRate({
+      id: RATE_ANTICIPADA_ID,
+      name: "ANTICIPADA 2 COPAS",
+      slug: "anticipada-2-copas",
+      priceId: PRICE_ANTICIPADA_ID,
+      price: 15,
+      includes: "2 copas",
+    }),
+    ticketPrice("price0preventa00000000000000001", "PREVENTA", 12, "2 copas"),
+  ),
   // Tarifa pública con «Inicio de la venta» programado (valid_from futuro):
   // como la devuelve la API ANTES de abrir, sin current_price y sin marcarla
   // disponible. La taquilla debe pintar «A la venta el…», nunca «Agotado», y no
@@ -261,6 +278,31 @@ const BOOKING_ZONES = [
       },
     ],
   },
+  // Zona llena (la última, para no cambiar la que eligen los specs): la
+  // taquilla dice «No disponible», nunca «Agotado» (30-nov-2026, punto 35).
+  {
+    _id: "zone0llena0000000000000000000001",
+    available: false,
+    slug: "terraza",
+    name: "TERRAZA",
+    normalized_name: "terraza",
+    can_select_client: false,
+    is_full: true,
+    has_discount_codes_enabled: false,
+    spaces: [
+      {
+        _id: "space0llena000000000000000000001",
+        name: "Mesa terraza 1",
+        normalized_name: "mesa-terraza-1",
+        capacity: 6,
+        minimum: 4,
+        blocked: false,
+        hidden: false,
+        available: false,
+        rates: [BOOKING_RATE],
+      },
+    ],
+  },
 ];
 
 function listRate({ id, name, slug, price }) {
@@ -297,6 +339,9 @@ function listRate({ id, name, slug, price }) {
 const LIST_RATES = [
   listRate({ id: LIST_FREE_ID, name: "LISTA GRATIS", slug: "lista-gratis", price: 0 }),
   listRate({ id: LIST_5_ID, name: "LISTA 5 €", slug: "lista-5", price: 5 }),
+  // Lista ya cerrada (la última, para no cambiar la que eligen los specs): la
+  // taquilla dice «No disponible», nunca «Agotado» (30-nov-2026, punto 35).
+  { ...listRate({ id: "list0cerrada0000000000000000001", name: "LISTA CERRADA", slug: "lista-cerrada", price: 0 }), available: false },
 ];
 
 const DISCOUNT = {

@@ -19,6 +19,10 @@ import { es } from "../src/i18n/dictionaries/es";
 //      resumen y payload del HTML), sin reescribir «copa» ni «chupito».
 //   4. Nada de tabaco: ni «shisha» ni «cachimba» en lo que pinta la taquilla
 //      (el pie va con `adLanding`, como en /empresas).
+//   5. Escalera de tramos y cierres (decisión de Sergi del 30-nov-2026, punto
+//      35): el tramo anterior de una tarifa con «Mostrar todos los tramos» se
+//      ve tachado y con «No disponible»; zonas VIP llenas y listas cerradas
+//      dicen «No disponible». Nunca «Agotado».
 //
 // Este fichero NO reinicia el mock (POST /__test/reset): checkout-native.spec.ts
 // lo reinicia en cada test y los ficheros corren en paralelo; aquí solo se leen
@@ -203,7 +207,12 @@ test.describe("Taquilla: cumplimiento para anuncios", () => {
     await expect(card).toHaveAttribute("aria-disabled", "true");
     // En todo el paso: nada agotado en el mock, así que ningún «Agotado».
     await expect(page.getByTestId("step-select")).not.toContainText("Agotado");
-    await expect(page.getByTestId("bar-continue")).toBeDisabled();
+    // Continuar sin elegir (FOR-05: nunca deshabilitado) dice qué falta y lleva
+    // el foco a un «Añadir» comprable, nunca a la tarifa que aún no abre.
+    await page.getByTestId("bar-continue").click();
+    await expect(page.getByTestId("bar-missing")).toHaveText("Falta: Entradas");
+    expect(await page.evaluate(() => document.activeElement?.getAttribute("data-testid"))).toBe("qty-plus");
+    await expect(page.getByTestId("step-select")).toBeVisible();
 
     // Si Fourvenues ya publicó el precio, se ve (sin atenuar), pero la tarjeta
     // sigue sin stepper ni «Agotado» hasta la hora de apertura.
@@ -325,7 +334,6 @@ test.describe("Taquilla: cumplimiento para anuncios", () => {
     await expect(form).toBeVisible({ timeout: 10_000 });
     await form.getByTestId("input-full_name").fill("Prueba Emoji");
     await form.getByTestId("input-email").fill("emoji@test.local");
-    await form.getByTestId("input-email-confirm").fill("emoji@test.local");
     await form.getByTestId("input-phone").fill("+34 600 000 005");
     await page.getByTestId("consent-adult").check();
     await page.getByTestId("consent-terms").check();
@@ -333,6 +341,125 @@ test.describe("Taquilla: cumplimiento para anuncios", () => {
     await expect(page.getByTestId("step-summary")).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId("summary-line").first()).toContainText(`1 × ${clean}`);
     await expect(page.getByTestId("step-summary")).not.toContainText(LOLLIPOP);
+  });
+
+  test("escalera de tramos: el tramo anterior se ve tachado con «No disponible» (nunca «Agotado») y se compra el vigente", async ({
+    page,
+  }) => {
+    const ladder = fx.rates.find((r) => r.show_all_prices && r.current_price && r.prices.length > 1);
+    if (!ladder?.current_price) throw new Error("el mock no tiene una tarifa con escalera de tramos");
+    const currentIndex = ladder.prices.findIndex((p) => p._id === ladder.current_price?._id);
+    const previous = ladder.prices.slice(0, currentIndex);
+    expect(previous.length, "precondición: hay un tramo anterior").toBeGreaterThan(0);
+
+    await seedCookieConsent(page);
+    await page.goto(`/taquilla?event=${fx.ref}`);
+    const card = page.locator(`[data-testid="rate-card"][data-rate-id="${ladder._id}"]`);
+    await expect(card).toBeVisible({ timeout: 15_000 });
+    const tiers = card.getByTestId("rate-tier-closed");
+    await expect(tiers).toHaveCount(previous.length);
+    for (const [i, tier] of previous.entries()) {
+      await expect(tiers.nth(i)).toContainText(tier.name);
+      await expect(tiers.nth(i).locator("s")).toHaveText(fill("{p},00 €", { p: tier.price }));
+      await expect(tiers.nth(i)).toContainText("No disponible");
+    }
+    await expect(card).not.toContainText("Agotado");
+    // El precio grande y lo que se cobra son los del tramo vigente.
+    await expect(card.getByTestId("rate-price")).toHaveText(fill("{p},00 €", { p: ladder.current_price.price }));
+    await card.getByTestId("qty-plus").click();
+    await expect(card.getByTestId("qty-value")).toHaveText("1");
+    // Las cifras de stock del tramo cerrado no viajan en el HTML.
+    expect(await page.content()).not.toMatch(/\\?"used\\?":/);
+  });
+
+  test("en inglés, el tramo anterior dice «Not available»", async ({ page }) => {
+    const ladder = fx.rates.find((r) => r.show_all_prices && r.current_price && r.prices.length > 1);
+    if (!ladder) throw new Error("el mock no tiene una tarifa con escalera de tramos");
+    await seedCookieConsent(page);
+    await page.goto(`/en/taquilla?event=${fx.ref}`);
+    const card = page.locator(`[data-testid="rate-card"][data-rate-id="${ladder._id}"]`);
+    await expect(card.getByTestId("rate-tier-closed").first()).toContainText("Not available", { timeout: 15_000 });
+    await expect(card).not.toContainText("Sold out");
+  });
+
+  test("zonas VIP llenas y listas cerradas dicen «No disponible», nunca «Agotado», y no se pueden elegir", async ({
+    page,
+  }) => {
+    await seedCookieConsent(page);
+    await page.goto(`/taquilla?event=${fx.ref}&mode=vip`);
+    await expect(page.getByTestId("step-vip")).toBeVisible({ timeout: 15_000 });
+    const full = page.locator('[data-testid="zone-card"][data-zone-slug="terraza"]');
+    await expect(full.getByTestId("rate-soldout")).toHaveText("No disponible");
+    await expect(full.locator('input[type="radio"]')).toBeDisabled();
+    await expect(page.getByTestId("step-vip")).not.toContainText("Agotado");
+    // Continuar sin mesa: la barra dice qué falta y el foco va a la primera
+    // mesa elegible (no a la zona llena).
+    await page.getByTestId("bar-continue").click();
+    await expect(page.getByTestId("bar-missing")).toHaveText("Falta: Mesa");
+    const focusedZone = await page.evaluate(
+      () => document.activeElement?.closest('[data-testid="zone-card"]')?.getAttribute("data-zone-slug") ?? null,
+    );
+    expect(focusedZone).toBe("vip");
+
+    await page.getByTestId("tab-list").click();
+    await expect(page.getByTestId("step-list")).toBeVisible();
+    const closed = page.locator('[data-testid="list-rate-card"]', { hasText: "LISTA CERRADA" });
+    await expect(closed.getByTestId("rate-soldout")).toHaveText("No disponible");
+    await expect(closed.locator('input[type="radio"]')).toBeDisabled();
+    await expect(page.getByTestId("step-list")).not.toContainText("Agotado");
+  });
+
+  test("lista: Apuntarme nunca está deshabilitado; con los datos vacíos enseña los errores al pulsar y lleva el foco al primero", async ({
+    page,
+  }) => {
+    await seedCookieConsent(page);
+    await page.goto(`/taquilla?event=${fx.ref}&mode=list`);
+    await expect(page.getByTestId("step-list")).toBeVisible({ timeout: 15_000 });
+    await page.getByTestId("bar-continue").click();
+    await expect(page.getByTestId("bar-missing")).toHaveText("Falta: Lista");
+    await page.getByTestId("list-rate-card").first().click();
+    await page.getByTestId("bar-continue").click();
+    await expect(page.getByTestId("step-details")).toBeVisible({ timeout: 10_000 });
+    // Formulario de 5 campos: nada en rojo al salir de un campo (UXP-53).
+    await page.getByTestId("input-full_name").focus();
+    await page.getByTestId("input-email").fill("ana@");
+    await page.getByTestId("consent-adult").focus();
+    await page.getByTestId("consent-terms").focus();
+    await expect(page.getByTestId("field-error")).toHaveCount(0);
+    await expect(page.getByTestId("list-submit")).toBeEnabled();
+    await page.getByTestId("list-submit").click();
+    await expect(page.getByTestId("input-full_name")).toBeFocused();
+    await expect(page.getByTestId("input-full_name")).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByTestId("input-email")).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByTestId("consent-adult")).toHaveAttribute("aria-invalid", "true");
+    // Al corregir, el error se va sin esperar a otro envío.
+    await page.getByTestId("input-full_name").fill("Prueba Lista");
+    await expect(page.getByTestId("input-full_name")).toHaveAttribute("aria-invalid", "false");
+    await page.getByTestId("consent-adult").check();
+    await expect(page.getByTestId("consent-adult")).toHaveAttribute("aria-invalid", "false");
+    // No se ha creado nada en Fourvenues: la página sigue en el paso de datos.
+    await expect(page.getByTestId("list-confirmation")).toHaveCount(0);
+  });
+
+  test("mesa VIP: Continuar con los datos vacíos enseña los errores y lleva el foco al primero; salir de un campo vacío no", async ({
+    page,
+  }) => {
+    await seedCookieConsent(page);
+    await page.goto(`/taquilla?event=${fx.ref}&mode=vip`);
+    await expect(page.getByTestId("step-vip")).toBeVisible({ timeout: 15_000 });
+    await page.getByTestId("booking-rate-card").first().click();
+    await page.getByTestId("bar-continue").click();
+    await expect(page.getByTestId("step-details")).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId("input-email-confirm")).toHaveCount(0);
+    await page.getByTestId("input-full_name").focus();
+    await page.getByTestId("input-email").focus();
+    await page.getByTestId("consent-adult").focus();
+    await expect(page.getByTestId("field-error")).toHaveCount(0);
+    await page.getByTestId("bar-continue").click();
+    await expect(page.getByTestId("input-full_name")).toBeFocused();
+    await expect(page.getByTestId("input-phone")).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByTestId("consent-terms")).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByTestId("step-summary")).toHaveCount(0);
   });
 
   test("sin «shisha» ni «cachimba» en lo que pinta la taquilla (meta y pie con «Ver carta»), en los 5 idiomas", async ({

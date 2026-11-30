@@ -8,7 +8,9 @@
    Tokens del paquete creativo PROVISIONAL (CREATIVO-LANDING-EMPRESAS.md
    §1.2–§1.5 y §2, 19-oct-2026). Contrastes WCAG del propio paquete (§1.4),
    sobre el fondo #0a0a0a salvo que se diga:
-   - texto #f5f5f5 18,16:1 · secundario #a1a1a1 7,66:1 (6,74:1 sobre #1a1a1a)
+   - texto #f5f5f5 18,16:1 · secundario #cecece 12,58:1 (11,06:1 sobre #1a1a1a;
+     APCA Lc 76,7 / 75,5: el #a1a1a1 del paquete daba Lc 51, corto para 12–15 px,
+     COL-23; 30-nov-2026, punto 51)
    - rosa Enjoy #ec4899 5,61:1 · rosa claro #f472b6 7,13:1 sobre #111111
    - dorado OUTXIDE #C9A977 8,89:1 (manual de OUTXIDE: la noche)
    - BOTÓN rosa con letra NEGRA #0a0a0a 5,61:1 (la blanca da 3,24:1: no pasa)
@@ -29,7 +31,7 @@
   --emp-surface: #111111;
   --emp-input: #1a1a1a;
   --emp-text: #f5f5f5;
-  --emp-text-2: #a1a1a1;
+  --emp-text-2: #cecece;
   --emp-line: #262626;
   --emp-field-border: #737373;
   --emp-enjoy: #ec4899; /* (--enjoy) botón, foco y la tarde */

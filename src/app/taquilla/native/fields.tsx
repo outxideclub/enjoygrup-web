@@ -347,6 +347,26 @@ export function QtyStepper({
 }
 
 /**
+ * Al pulsar Continuar con datos pendientes (FOR-05: el botón nunca está
+ * deshabilitado de antemano), el foco va al primer control con error de
+ * `root`, en el orden del documento, y se centra en pantalla para que no quede
+ * bajo la barra fija. Llamar después de pintar los errores (flushSync).
+ */
+export function focusFirstInvalid(root: HTMLElement | null): void {
+  focusAndCenter(root?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? null);
+}
+
+/**
+ * Enfoca un control sin el salto nativo y centra en pantalla `scrollTarget`
+ * (el propio control o, en las tarjetas con radio `sr-only`, su etiqueta).
+ */
+export function focusAndCenter(el: HTMLElement | null, scrollTarget: HTMLElement | null = el): void {
+  if (!el) return;
+  el.focus({ preventScroll: true });
+  scrollTarget?.scrollIntoView({ block: "center" });
+}
+
+/**
  * Honeypot anti-bots: campo "website" fuera de pantalla que un humano nunca
  * rellena. El servidor rechaza cualquier envío que llegue con valor.
  */

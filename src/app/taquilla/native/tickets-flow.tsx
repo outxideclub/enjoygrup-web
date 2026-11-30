@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Clock, Copy, Tag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
@@ -30,7 +31,7 @@ import {
 } from "./attendee-form";
 import { CheckoutBar } from "./checkout-bar";
 import { ConsentFields, consentsComplete, EMPTY_CONSENTS, missingConsentLabel } from "./consents";
-import { Honeypot, INPUT_CLASS, QtyStepper } from "./fields";
+import { focusAndCenter, focusFirstInvalid, Honeypot, INPUT_CLASS, QtyStepper } from "./fields";
 import { fill } from "./format";
 import { StepHeading, useStepFocus } from "./step-heading";
 import { Stepper } from "./stepper";
@@ -69,6 +70,20 @@ function rateMin(rate: ClientTicketRate): number {
 
 function isSoldOut(rate: ClientTicketRate): boolean {
   return !rate.available || rate.complete || !rate.current_price;
+}
+
+/**
+ * Escalera de tramos (decisión de Sergi del 30-nov-2026, punto 35, como su
+ * norma del panel de Fourvenues del 17-sep): con «Mostrar todos los tramos de
+ * precio» (`show_all_prices`), los tramos anteriores al vigente siguen a la
+ * vista, tachados y con «No disponible» (nunca «Agotado»). Los posteriores no
+ * se enseñan. Orden = el de `prices` en Fourvenues.
+ */
+function previousTiers(rate: ClientTicketRate): ClientTicketRate["prices"] {
+  if (!rate.show_all_prices || !rate.current_price) return [];
+  const prices = Array.isArray(rate.prices) ? rate.prices : [];
+  const current = prices.findIndex((p) => p._id === rate.current_price?._id);
+  return current > 0 ? prices.slice(0, current).filter((p) => Number.isFinite(p.price)) : [];
 }
 
 /**
@@ -132,7 +147,11 @@ export function TicketsFlow({ data, event, rates }: TicketsFlowProps) {
   const [step, setStep] = useState<Step>(1);
   const [sel, setSel] = useState<Selection | null>(null);
   const [forms, setForms] = useState<FormValues[]>([]);
-  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  // Errores a la vista por `${asistente}:${clave}` (ver AttendeeFields).
+  const [shown, setShown] = useState<Record<string, boolean>>({});
+  const [consentErrors, setConsentErrors] = useState(false);
+  // Se pulsó Continuar sin elegir entrada: la barra dice qué falta.
+  const [selectTried, setSelectTried] = useState(false);
   const [consents, setConsentsState] = useState<Consents>(EMPTY_CONSENTS);
   const [website, setWebsite] = useState("");
   const [code, setCode] = useState("");
@@ -144,6 +163,8 @@ export function TicketsFlow({ data, event, rates }: TicketsFlowProps) {
   const [changed, setChanged] = useState<ConditionsChanged | null>(null);
   const headingRef = useStepFocus(step);
   const changedRef = useRef<HTMLDivElement>(null);
+  const selectRef = useRef<HTMLElement>(null);
+  const detailsRef = useRef<HTMLElement>(null);
 
   // Vuelta atrás desde la pasarela: Safari iOS y Chrome restauran la página
   // desde bfcache con el estado React intacto (paying=true, botón bloqueado).
@@ -217,13 +238,31 @@ export function TicketsFlow({ data, event, rates }: TicketsFlowProps) {
     resetDiscount();
   };
 
+  // Continuar nunca está deshabilitado (FOR-05): sin entrada elegida, la barra
+  // dice qué falta y el foco va al primer «Añadir una entrada».
   const goToDetails = () => {
-    if (!rate || qty === 0) return;
+    if (!rate || qty === 0) {
+      setSelectTried(true);
+      focusAndCenter(selectRef.current?.querySelector<HTMLElement>('[data-testid="qty-plus"]:not([aria-disabled])') ?? null);
+      return;
+    }
     setForms((prev) => resizeForms(prev, rate.nominative ? qty : 1));
     setStep(2);
   };
+  // Con datos pendientes se enseñan todos los errores y el foco va al primero.
   const goToSummary = () => {
-    if (!detailsValid) return;
+    if (!detailsValid) {
+      flushSync(() => {
+        const next: Record<string, boolean> = {};
+        errors.forEach((errs, i) => {
+          for (const key of Object.keys(errs)) next[`${i}:${key}`] = true;
+        });
+        setShown((prev) => ({ ...prev, ...next }));
+        setConsentErrors(true);
+      });
+      focusFirstInvalid(detailsRef.current);
+      return;
+    }
     setPayError(null);
     setStep(3);
   };
@@ -248,10 +287,11 @@ export function TicketsFlow({ data, event, rates }: TicketsFlowProps) {
     invalidateSession();
     setConsentsState(next);
   };
-  const touch = (i: number, key: string) => setTouched((prev) => ({ ...prev, [`${i}:${key}`]: true }));
-  const touchedFor = (i: number) => {
+  const setShownKey = (i: number, key: string, value: boolean) =>
+    setShown((prev) => ({ ...prev, [`${i}:${key}`]: value }));
+  const shownFor = (i: number) => {
     const out: Record<string, boolean> = {};
-    for (const [k, v] of Object.entries(touched)) {
+    for (const [k, v] of Object.entries(shown)) {
       if (k.startsWith(`${i}:`)) out[k.slice(k.indexOf(":") + 1)] = v;
     }
     return out;
@@ -345,7 +385,7 @@ export function TicketsFlow({ data, event, rates }: TicketsFlowProps) {
       />
 
       {step === 1 && (
-        <section data-testid="step-select" aria-labelledby={headingId} className="mt-4 space-y-3">
+        <section ref={selectRef} data-testid="step-select" aria-labelledby={headingId} className="mt-4 space-y-3">
           {rates.map((r) => (
             <RateCard
               key={r._id}
@@ -361,7 +401,12 @@ export function TicketsFlow({ data, event, rates }: TicketsFlowProps) {
       )}
 
       {step === 2 && rate && (
-        <section data-testid="step-details" aria-labelledby={headingId} className="relative mt-4 space-y-5">
+        <section
+          ref={detailsRef}
+          data-testid="step-details"
+          aria-labelledby={headingId}
+          className="relative mt-4 space-y-5"
+        >
           {forms.map((form, i) => (
             <div key={i} className="space-y-3">
               <fieldset
@@ -378,10 +423,11 @@ export function TicketsFlow({ data, event, rates }: TicketsFlowProps) {
                     questions={questions}
                     form={form}
                     errors={errors[i] ?? {}}
-                    touched={touchedFor(i)}
+                    shown={shownFor(i)}
+                    onShownChange={(key, v) => setShownKey(i, key, v)}
+                    revealOnBlur
                     onValue={(slug, v) => setValue(i, slug, v)}
                     onAnswer={(qid, v) => setAnswer(i, qid, v)}
-                    onBlur={(key) => touch(i, key)}
                     t={t}
                   />
                 </div>
@@ -403,7 +449,14 @@ export function TicketsFlow({ data, event, rates }: TicketsFlowProps) {
           ))}
 
           <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 sm:p-5">
-            <ConsentFields value={consents} onChange={setConsents} origin={data.origin} locale={locale} idPrefix="tickets" />
+            <ConsentFields
+              value={consents}
+              onChange={setConsents}
+              origin={data.origin}
+              locale={locale}
+              idPrefix="tickets"
+              showErrors={consentErrors}
+            />
           </div>
           <Honeypot value={website} onChange={setWebsite} />
         </section>
@@ -536,7 +589,13 @@ export function TicketsFlow({ data, event, rates }: TicketsFlowProps) {
       <CheckoutBar
         total={formatEur(barTotal, locale)}
         caption={caption}
-        missing={step === 2 ? (missingText ?? undefined) : undefined}
+        missing={
+          step === 2
+            ? (missingText ?? undefined)
+            : step === 1 && selectTried && qty === 0
+              ? fill(t("checkout.missing"), { what: t("checkout.tabTickets") })
+              : undefined
+        }
         error={payError ?? undefined}
         loading={paying ? t("checkout.paying") : undefined}
         fallbackHref={data.fallbackHref}
@@ -573,7 +632,6 @@ export function TicketsFlow({ data, event, rates }: TicketsFlowProps) {
             variant="outxide"
             data-testid="bar-continue"
             onClick={step === 1 ? goToDetails : goToSummary}
-            disabled={step === 1 ? qty === 0 : !detailsValid}
             className={actionClass}
           >
             {t("checkout.continue")}
@@ -600,6 +658,7 @@ function RateCard({ rate, qty, locale, t, onPlus, onMinus }: RateCardProps) {
   const opening = opensAt(rate);
   const soldOut = !opening && isSoldOut(rate);
   const selected = qty > 0;
+  const tiers = opening ? [] : previousTiers(rate);
 
   return (
     <div
@@ -613,8 +672,8 @@ function RateCard({ rate, qty, locale, t, onPlus, onMinus }: RateCardProps) {
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          {/* Agotada: se atenúan solo nombre y precio (≈6,9:1), nunca la tarjeta
-              entera, para que "Agotado" y el resto sigan en contraste AA. */}
+          {/* No disponible: se atenúan solo nombre y precio (≈6,9:1), nunca la
+              tarjeta entera, para que la etiqueta y el resto sigan en AA. */}
           <h3 className={cn("text-base font-semibold", soldOut ? "text-white/60" : "text-white")}>{rate.name}</h3>
           {price?.includes && (
             <p className="mt-1 text-sm text-muted-foreground">
@@ -622,6 +681,21 @@ function RateCard({ rate, qty, locale, t, onPlus, onMinus }: RateCardProps) {
             </p>
           )}
           {price?.additional_info && <p className="mt-1 text-sm text-muted-foreground">{price.additional_info}</p>}
+          {tiers.length > 0 && (
+            <ul data-testid="rate-tiers" className="mt-2 space-y-1">
+              {tiers.map((tier) => (
+                <li
+                  key={tier._id}
+                  data-testid="rate-tier-closed"
+                  className="flex flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground"
+                >
+                  <span className="min-w-0">{tier.name}</span>
+                  <s className="tabular-nums">{formatEur(Math.max(0, tier.price), locale)}</s>
+                  <span>{t("checkout.notAvailable")}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
         {/* Antes de abrir no hay precio vigente: nada de un "0,00 €" engañoso. */}
         {!(opening && !price) && (
@@ -649,9 +723,9 @@ function RateCard({ rate, qty, locale, t, onPlus, onMinus }: RateCardProps) {
         ) : soldOut ? (
           <span
             data-testid="rate-soldout"
-            className="rounded-full border border-white/15 bg-white/10 px-3 py-1 text-sm font-semibold uppercase tracking-wider text-white/85"
+            className="shrink-0 whitespace-nowrap rounded-full border border-white/15 bg-white/10 px-3 py-1 text-sm font-semibold uppercase tracking-wider text-white/85"
           >
-            {t("checkout.soldOut")}
+            {t("checkout.notAvailable")}
           </span>
         ) : (
           <>

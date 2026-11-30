@@ -1,14 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { preload } from "react-dom";
 import { Pause, Play } from "lucide-react";
 import { useT } from "@/i18n";
 
 // Vídeo de cabecera de la landing, alimentado por src/lib/outxidious/content.ts
 // (hueco heroMedia; hoy, el teaser OUTXIDE → OUTXIDIOUS aprobado el 20-oct).
 // Decisiones:
-// - El póster es el LCP: la página lo precarga con prioridad alta y aquí se
-//   reserva su caja exacta con aspect-ratio en CSS desde el HTML de servidor
+// - El póster es el LCP: este componente lo precarga con prioridad alta (un
+//   <link rel="preload"> en el HTML de servidor) y reserva su caja exacta con aspect-ratio en CSS desde el HTML de servidor
 //   (CLS 0). En móvil la caja puede ir recortada (mobileAspect, y shortAspect
 //   en pantallas bajas) para que el h1 y la placa +18 quepan debajo en la
 //   primera pantalla; el vídeo se encuadra con object-cover a la altura focusY.
@@ -56,6 +57,9 @@ export function HeroVideo({
   saveData = false,
 }: HeroVideoProps) {
   const t = useT();
+  // Desde un componente cliente: con Next 16.4 el preload() llamado en la
+  // página de servidor solo viaja como pista RSC y ya no sale en el HTML.
+  preload(poster, { as: "image", fetchPriority: "high" });
   const ref = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
 

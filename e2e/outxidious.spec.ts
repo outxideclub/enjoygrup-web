@@ -1673,7 +1673,6 @@ test.describe("OUTXIDIOUS · landing", () => {
     const form = page.getByTestId("attendee-form").first();
     await form.getByTestId("input-full_name").fill(`Asistente ${tag}`);
     await form.getByTestId("input-email").fill(`${tag}@test.local`);
-    await form.getByTestId("input-email-confirm").fill(`${tag}@test.local`);
     const phone = form.getByTestId("input-phone");
     if ((await phone.count()) > 0) await phone.fill("+34 600 000 001");
     // El <html> lleva scroll-behavior: smooth en línea: se centra la casilla al

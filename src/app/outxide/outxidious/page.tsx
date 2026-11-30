@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import { headers } from "next/headers";
-import { preload } from "react-dom";
 import { OutxideLogo } from "@/components/ui/logos";
 import { LanguageSelector } from "@/components/layout/language-selector";
 import { CookieSettingsButton } from "@/components/layout/cookie-settings-button";
@@ -167,8 +166,7 @@ export default async function OutxidiousPage({ searchParams }: { searchParams: P
   const align = media ? "text-center md:text-left" : "text-center";
   const alignItems = media ? "items-center md:items-start" : "items-center";
 
-  // Póster del vídeo = LCP: se pide con prioridad alta antes que el vídeo.
-  if (media?.kind === "video") preload(media.poster, { as: "image", fetchPriority: "high" });
+  // Póster del vídeo = LCP: lo precarga HeroVideo (hero-video.tsx).
 
   // Primero el tardeo (empieza antes), después OUTXIDE.
   const directions = [

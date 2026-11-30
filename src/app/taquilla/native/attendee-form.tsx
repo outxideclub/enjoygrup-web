@@ -10,13 +10,13 @@ import { CheckField, SelectField, TextAreaField, TextField } from "./fields";
 // cliente nunca deje pasar algo que el servidor vaya a rechazar.
 
 export interface FormValues {
-  /** Por slug de campo (full_name, email, email_confirm, phone, birthday…). */
+  /** Por slug de campo (full_name, email, phone, birthday…). */
   values: Record<string, string>;
   /** Por _id de pregunta. */
   answers: Record<string, string>;
 }
 
-/** Clave de traducción del error por campo (slug, "email_confirm" o "q:{id}"). */
+/** Clave de traducción del error por campo (slug o "q:{id}"). */
 export type FormErrors = Record<string, string>;
 
 /** Prefijo por defecto del teléfono (público mayoritariamente español). */
@@ -65,7 +65,6 @@ export const DOC_NUMBER_SLUGS: ReadonlySet<string> = new Set(["personal_document
 const LABEL_KEY: Record<string, string> = {
   full_name: "checkout.fullName",
   email: "checkout.email",
-  email_confirm: "checkout.emailConfirm",
   phone: "checkout.phone",
   birthday: "checkout.birthday",
   birthdate: "checkout.birthday",
@@ -96,14 +95,10 @@ function isEmpty(field: FVField, raw: string): boolean {
   return v === "";
 }
 
-export function validateForm(
-  form: FormValues,
-  fields: FVField[],
-  questions: FVQuestion[],
-  // Confirmación de email: entradas y mesas la piden; la lista (contrato §5:
-  // solo nombre y email) no.
-  confirmEmail = true,
-): FormErrors {
+// Sin «Confirma tu email» (decisión del 30-nov-2026, punto 49; UXP-39, FOR-13):
+// Fourvenues no lo pide (POST /tickets/checkout y /bookings/checkout llevan un
+// solo `email`) y el resumen enseña el email antes de pagar para revisarlo.
+export function validateForm(form: FormValues, fields: FVField[], questions: FVQuestion[]): FormErrors {
   const errors: FormErrors = {};
   for (const field of fields) {
     const raw = form.values[field.slug] ?? "";
@@ -120,16 +115,6 @@ export function validateForm(
       if (!isPhone(v)) errors[field.slug] = "checkout.invalidPhone";
     } else if (DOC_NUMBER_SLUGS.has(field.slug)) {
       if (!isDocumentNumber(v)) errors[field.slug] = "checkout.invalidDocument";
-    }
-  }
-
-  // Confirmación de email: solo cuando el email existe y ya es válido.
-  if (confirmEmail && fields.some((f) => f.slug === "email")) {
-    const email = (form.values.email ?? "").trim();
-    const confirm = (form.values.email_confirm ?? "").trim();
-    if (email && !errors.email) {
-      if (!confirm) errors.email_confirm = "checkout.required";
-      else if (confirm.toLowerCase() !== email.toLowerCase()) errors.email_confirm = "checkout.emailMismatch";
     }
   }
 
@@ -151,7 +136,6 @@ export function firstErrorLabel(
 ): string | null {
   for (const field of fields) {
     if (errors[field.slug]) return fieldLabel(field, t);
-    if (field.slug === "email" && errors.email_confirm) return t("checkout.emailConfirm");
   }
   for (const q of questions) {
     if (errors[`q:${q._id}`]) return q.label;
@@ -162,7 +146,6 @@ export function firstErrorLabel(
 const AUTOCOMPLETE: Record<string, string> = {
   full_name: "name",
   email: "email",
-  email_confirm: "email",
   phone: "tel",
   birthday: "bday",
   birthdate: "bday",
@@ -175,20 +158,28 @@ interface AttendeeFieldsProps {
   questions: FVQuestion[];
   form: FormValues;
   errors: FormErrors;
-  /** Claves tocadas (slug / q:id): solo entonces se muestra su error. */
-  touched: Record<string, boolean>;
+  /** Claves (slug / q:id) cuyo error está a la vista. */
+  shown: Record<string, boolean>;
+  /** Pide mostrar u ocultar el error de una clave (lo guarda el flujo). */
+  onShownChange: (key: string, shown: boolean) => void;
+  /**
+   * Formularios de 6 o más campos (entradas y mesas, UXP-53): al salir de un
+   * campo con formato que ya tiene algo escrito, su error se enseña. Nunca el
+   * de «Obligatorio» antes de enviar. En la lista (≤ 5 campos), solo al enviar.
+   */
+  revealOnBlur: boolean;
   onValue: (slug: string, value: string) => void;
   onAnswer: (questionId: string, value: string) => void;
-  onBlur: (key: string) => void;
   t: (key: string) => string;
-  /** Pinta la confirmación de email (por defecto sí; la lista no la lleva). */
-  confirmEmail?: boolean;
 }
 
 /**
- * Pinta los campos de `rate.fields[]` (y las preguntas) con validación en vivo.
- * data-testid = `input-{slug}` (input-full_name, input-email, input-email-confirm,
- * input-phone, input-birthday, input-observations…).
+ * Pinta los campos de `rate.fields[]` (y las preguntas). Los errores se
+ * calculan siempre, pero solo se enseñan los de `shown`: los revela el flujo
+ * al pulsar Continuar (todos) o este componente al salir de un campo con
+ * formato (revealOnBlur); al corregir un campo su error se va y no vuelve
+ * mientras se escribe (UXP-53/54). data-testid = `input-{slug}` (input-full_name,
+ * input-email, input-phone, input-birthday, input-observations…).
  */
 export function AttendeeFields({
   idPrefix,
@@ -196,14 +187,29 @@ export function AttendeeFields({
   questions,
   form,
   errors,
-  touched,
+  shown,
+  onShownChange,
+  revealOnBlur,
   onValue,
   onAnswer,
-  onBlur,
   t,
-  confirmEmail = true,
 }: AttendeeFieldsProps) {
-  const errorFor = (key: string) => (touched[key] && errors[key] ? t(errors[key]) : undefined);
+  const errorFor = (key: string) => (shown[key] && errors[key] ? t(errors[key]) : undefined);
+  const onBlur = (key: string) => {
+    if (revealOnBlur && errors[key] && errors[key] !== "checkout.required") onShownChange(key, true);
+  };
+  // Al escribir, un error a la vista se retira en cuanto el valor es válido.
+  const afterChange = (key: string, next: FormValues) => {
+    if (shown[key] && !validateForm(next, fields, questions)[key]) onShownChange(key, false);
+  };
+  const setValue = (slug: string, v: string) => {
+    onValue(slug, v);
+    afterChange(slug, { ...form, values: { ...form.values, [slug]: v } });
+  };
+  const setAnswer = (questionId: string, v: string) => {
+    onAnswer(questionId, v);
+    afterChange(`q:${questionId}`, { ...form, answers: { ...form.answers, [questionId]: v } });
+  };
 
   return (
     <div className="space-y-4">
@@ -216,7 +222,7 @@ export function AttendeeFields({
           testId,
           label: fieldLabel(field, t),
           value: form.values[slug] ?? "",
-          onChange: (v: string) => onValue(slug, v),
+          onChange: (v: string) => setValue(slug, v),
           onBlur: () => onBlur(slug),
           error: errorFor(slug),
           required: field.required,
@@ -248,28 +254,7 @@ export function AttendeeFields({
           );
         }
         if (slug === "email" || field.type === "email") {
-          if (!confirmEmail) {
-            return <TextField key={slug} {...common} type="email" autoComplete="email" inputMode="email" />;
-          }
-          const confirmId = `${idPrefix}-email_confirm`;
-          return (
-            <div key={slug} className="space-y-4">
-              <TextField {...common} type="email" autoComplete="email" inputMode="email" />
-              <TextField
-                id={confirmId}
-                testId="input-email-confirm"
-                label={t("checkout.emailConfirm")}
-                value={form.values.email_confirm ?? ""}
-                onChange={(v) => onValue("email_confirm", v)}
-                onBlur={() => onBlur("email_confirm")}
-                error={errorFor("email_confirm")}
-                required={field.required}
-                type="email"
-                autoComplete="email"
-                inputMode="email"
-              />
-            </div>
-          );
+          return <TextField key={slug} {...common} type="email" autoComplete="email" inputMode="email" />;
         }
         if (slug === "phone" || field.type === "tel") {
           return <TextField key={slug} {...common} type="tel" autoComplete="tel" inputMode="tel" />;
@@ -293,7 +278,7 @@ export function AttendeeFields({
               testId={testId}
               label={q.label}
               checked={value === "true"}
-              onChange={(c) => onAnswer(q._id, c ? "true" : "")}
+              onChange={(c) => setAnswer(q._id, c ? "true" : "")}
               onBlur={() => onBlur(key)}
               required={q.required}
               error={errorFor(key)}
@@ -308,7 +293,7 @@ export function AttendeeFields({
               testId={testId}
               label={q.label}
               value={value}
-              onChange={(v) => onAnswer(q._id, v)}
+              onChange={(v) => setAnswer(q._id, v)}
               onBlur={() => onBlur(key)}
               options={q.items.map((item) => ({ value: item, label: item }))}
               error={errorFor(key)}
@@ -323,7 +308,7 @@ export function AttendeeFields({
             testId={testId}
             label={q.label}
             value={value}
-            onChange={(v) => onAnswer(q._id, v)}
+            onChange={(v) => setAnswer(q._id, v)}
             onBlur={() => onBlur(key)}
             error={errorFor(key)}
             required={q.required}

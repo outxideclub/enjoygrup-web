@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { useT } from "@/i18n";
 import { CheckField } from "./fields";
@@ -42,6 +41,11 @@ interface ConsentFieldsProps {
   locale: string;
   /** Prefijo de ids (varios formularios en la misma página). */
   idPrefix: string;
+  /**
+   * Ya se pulsó Continuar o Apuntarme: las casillas obligatorias sin marcar
+   * enseñan su error. Antes, nunca (ni al salir de la casilla: UXP-53).
+   */
+  showErrors: boolean;
 }
 
 /**
@@ -51,16 +55,14 @@ interface ConsentFieldsProps {
  * casilla, no abre otra pestaña), aviso informativo de la política de imágenes
  * (interés legítimo: no se acepta) y marketing (desmarcada). Debajo, la
  * información básica de protección de datos (art. 13 RGPD / 11 LOPDGDD).
- * Cada casilla marca su error solo tras haberla tocado (no al salir de otro
- * campo) y lo dice con texto, no solo con color.
+ * El error de una casilla obligatoria sale solo al enviar (showErrors), se va
+ * al marcarla y lo dice con texto, no solo con color.
  */
-export function ConsentFields({ value, onChange, origin, locale, idPrefix }: ConsentFieldsProps) {
+export function ConsentFields({ value, onChange, origin, locale, idPrefix, showErrors }: ConsentFieldsProps) {
   const t = useT();
   const legal = useLegalHref(origin, locale);
-  const [touched, setTouched] = useState<{ adult: boolean; terms: boolean }>({ adult: false, terms: false });
   const set = (key: keyof Consents) => (checked: boolean) => onChange({ ...value, [key]: checked });
-  const touch = (key: "adult" | "terms") => () => setTouched((prev) => ({ ...prev, [key]: true }));
-  const errorFor = (key: "adult" | "terms") => (touched[key] && !value[key] ? t("checkout.required") : undefined);
+  const errorFor = (key: "adult" | "terms") => (showErrors && !value[key] ? t("checkout.required") : undefined);
   const link = (path: string, label: string) => (
     <a href={legal(path)} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>
       {label}
@@ -79,7 +81,6 @@ export function ConsentFields({ value, onChange, origin, locale, idPrefix }: Con
         testId="consent-adult"
         checked={value.adult}
         onChange={set("adult")}
-        onBlur={touch("adult")}
         required
         error={errorFor("adult")}
         label={t("checkout.consentAdult")}
@@ -89,7 +90,6 @@ export function ConsentFields({ value, onChange, origin, locale, idPrefix }: Con
         testId="consent-terms"
         checked={value.terms}
         onChange={set("terms")}
-        onBlur={touch("terms")}
         required
         error={errorFor("terms")}
         label={`${before}${sep(before)}${t("checkout.privacy")} ${t("checkout.consentAccept")} ${t("checkout.salesTerms")} ${t("checkout.and")} ${t("checkout.entryTerms")}.`}

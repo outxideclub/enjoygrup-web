@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { ListChecks, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
@@ -12,7 +13,7 @@ import { errorKey, postJson, type ListCreateBody, type ListCreateResult } from "
 import { AttendeeFields, emptyForm, firstErrorLabel, LIST_FIELDS, validateForm, type FormValues } from "./attendee-form";
 import { CheckoutBar } from "./checkout-bar";
 import { ConsentFields, consentsComplete, EMPTY_CONSENTS, missingConsentLabel } from "./consents";
-import { Honeypot, QtyStepper } from "./fields";
+import { focusAndCenter, focusFirstInvalid, Honeypot, QtyStepper } from "./fields";
 import { fill } from "./format";
 import { StepHeading, useStepFocus } from "./step-heading";
 import { Stepper } from "./stepper";
@@ -21,6 +22,7 @@ import type { ClientListRate, Consents, NativeCheckoutData, NativeCheckoutEvent 
 // Apuntarse a una lista (CHECKOUT-PROPIO.md §5): Personas · Datos ·
 // Confirmación. Sin pago: al terminar se enseña el código (qr_code) en grande
 // y se avisa del email. Hoy Outxide no tiene listas, pero el flujo va completo.
+// Una lista cerrada dice «No disponible», nunca «Agotado» (30-nov-2026, punto 35).
 
 type Step = 1 | 2 | 3;
 
@@ -59,21 +61,27 @@ export function ListFlow({ data, event, listRates }: ListFlowProps) {
   const [rateId, setRateId] = useState<string | null>(null);
   const [people, setPeople] = useState(1);
   const [form, setForm] = useState<FormValues>(() => emptyForm());
-  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  // Errores a la vista: con 5 campos, solo tras pulsar Apuntarme (UXP-53).
+  const [shown, setShown] = useState<Record<string, boolean>>({});
+  const [consentErrors, setConsentErrors] = useState(false);
+  // Se pulsó Continuar sin elegir lista: la barra dice qué falta.
+  const [selectTried, setSelectTried] = useState(false);
   const [consents, setConsents] = useState<Consents>(EMPTY_CONSENTS);
   const [website, setWebsite] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [result, setResult] = useState<ListCreateResult | null>(null);
   const headingRef = useStepFocus(step);
+  const selectRef = useRef<HTMLElement>(null);
+  const detailsRef = useRef<HTMLElement>(null);
 
   const rate = rateId ? (listRates.find((r) => r._id === rateId) ?? null) : null;
   // Misma regla que la ruta de servidor (listRateMax): nunca desalineadas.
   const maxPeople = rate ? listRateMax(rate.max) : 1;
   const unit = rate ? unitPrice(rate) : 0;
   const total = roundCents(unit * people);
-  // Sin confirmación de email: la lista solo pide nombre y email (contrato §5).
-  const errors = useMemo(() => validateForm(form, LIST_FIELDS, NO_QUESTIONS, false), [form]);
+  // La lista solo pide nombre y email (contrato §5).
+  const errors = useMemo(() => validateForm(form, LIST_FIELDS, NO_QUESTIONS), [form]);
   const missingText = useMemo(() => {
     const label = firstErrorLabel(errors, LIST_FIELDS, NO_QUESTIONS, t);
     if (label) return fill(t("checkout.missing"), { what: label });
@@ -88,8 +96,28 @@ export function ListFlow({ data, event, listRates }: ListFlowProps) {
     setPeople((p) => Math.min(p, listRateMax(r.max)));
   };
 
+  // Continuar y Apuntarme nunca están deshabilitados (FOR-05): lo que falta se
+  // dice al pulsar y el foco va a la primera lista elegible o al primer error.
+  const goToDetails = () => {
+    if (!rate) {
+      setSelectTried(true);
+      const radio = selectRef.current?.querySelector<HTMLElement>('input[type="radio"]:not(:disabled)') ?? null;
+      focusAndCenter(radio, radio?.closest("label") ?? null);
+      return;
+    }
+    setStep(2);
+  };
+
   const submit = async () => {
-    if (!rate || submitting || !detailsValid) return;
+    if (!rate || submitting) return;
+    if (!detailsValid) {
+      flushSync(() => {
+        setShown(Object.fromEntries(Object.keys(errors).map((k) => [k, true])));
+        setConsentErrors(true);
+      });
+      focusFirstInvalid(detailsRef.current);
+      return;
+    }
     setSubmitting(true);
     setSubmitError(null);
     const body: ListCreateBody = {
@@ -130,7 +158,7 @@ export function ListFlow({ data, event, listRates }: ListFlowProps) {
       />
 
       {step === 1 && (
-        <section data-testid="step-select" aria-labelledby={headingId} className="mt-4 space-y-3">
+        <section ref={selectRef} data-testid="step-select" aria-labelledby={headingId} className="mt-4 space-y-3">
           {listRates.map((r) => {
             const selected = rateId === r._id;
             const soldOut = isSoldOut(r);
@@ -190,9 +218,9 @@ export function ListFlow({ data, event, listRates }: ListFlowProps) {
                 {soldOut && (
                   <span
                     data-testid="rate-soldout"
-                    className="mt-3 inline-block rounded-full border border-white/15 bg-white/10 px-3 py-1 text-sm font-semibold uppercase tracking-wider text-white/85"
+                    className="mt-3 inline-block whitespace-nowrap rounded-full border border-white/15 bg-white/10 px-3 py-1 text-sm font-semibold uppercase tracking-wider text-white/85"
                   >
-                    {t("checkout.soldOut")}
+                    {t("checkout.notAvailable")}
                   </span>
                 )}
                 {selected && !soldOut && (
@@ -219,7 +247,12 @@ export function ListFlow({ data, event, listRates }: ListFlowProps) {
       )}
 
       {step === 2 && rate && (
-        <section data-testid="step-details" aria-labelledby={headingId} className="relative mt-4 space-y-5">
+        <section
+          ref={detailsRef}
+          data-testid="step-details"
+          aria-labelledby={headingId}
+          className="relative mt-4 space-y-5"
+        >
           <fieldset className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 sm:p-5">
             <legend className="px-1 text-sm font-semibold text-white">{t("checkout.yourData")}</legend>
             <div className="mt-2">
@@ -229,17 +262,24 @@ export function ListFlow({ data, event, listRates }: ListFlowProps) {
                 questions={NO_QUESTIONS}
                 form={form}
                 errors={errors}
-                touched={touched}
+                shown={shown}
+                onShownChange={(key, v) => setShown((prev) => ({ ...prev, [key]: v }))}
+                revealOnBlur={false}
                 onValue={(slug, v) => setForm((f) => ({ ...f, values: { ...f.values, [slug]: v } }))}
                 onAnswer={() => undefined}
-                onBlur={(key) => setTouched((prev) => ({ ...prev, [key]: true }))}
                 t={t}
-                confirmEmail={false}
               />
             </div>
           </fieldset>
           <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 sm:p-5">
-            <ConsentFields value={consents} onChange={setConsents} origin={data.origin} locale={locale} idPrefix="list" />
+            <ConsentFields
+              value={consents}
+              onChange={setConsents}
+              origin={data.origin}
+              locale={locale}
+              idPrefix="list"
+              showErrors={consentErrors}
+            />
           </div>
           <Honeypot value={website} onChange={setWebsite} />
         </section>
@@ -267,7 +307,13 @@ export function ListFlow({ data, event, listRates }: ListFlowProps) {
         <CheckoutBar
           total={barTotal}
           caption={rate ? `${t("checkout.listPeople")}: ${people}` : undefined}
-          missing={step === 2 ? (missingText ?? undefined) : undefined}
+          missing={
+            step === 2
+              ? (missingText ?? undefined)
+              : selectTried && !rate
+                ? fill(t("checkout.missing"), { what: t("checkout.listRate") })
+                : undefined
+          }
           error={submitError ?? undefined}
           loading={submitting ? t("checkout.paying") : undefined}
           fallbackHref={data.fallbackHref}
@@ -277,21 +323,19 @@ export function ListFlow({ data, event, listRates }: ListFlowProps) {
               type="button"
               variant="outxide"
               data-testid="bar-continue"
-              onClick={() => rate && setStep(2)}
-              disabled={!rate}
+              onClick={goToDetails}
               className={actionClass}
             >
               {t("checkout.continue")}
             </Button>
           ) : (
-            // aria-disabled mientras se envía: conserva el foco (submit() ya
-            // ignora repeticiones); disabled solo cuando faltan datos.
+            // aria-disabled solo mientras se envía: conserva el foco (submit()
+            // ya ignora repeticiones).
             <Button
               type="button"
               variant="outxide"
               data-testid="list-submit"
               onClick={() => void submit()}
-              disabled={!detailsValid}
               aria-disabled={submitting || undefined}
               aria-busy={submitting || undefined}
               className={actionClass}

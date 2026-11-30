@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Crown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
@@ -19,7 +20,7 @@ import {
 } from "./attendee-form";
 import { CheckoutBar } from "./checkout-bar";
 import { ConsentFields, consentsComplete, EMPTY_CONSENTS, missingConsentLabel } from "./consents";
-import { Honeypot, QtyStepper, SelectField } from "./fields";
+import { focusAndCenter, focusFirstInvalid, Honeypot, QtyStepper, SelectField } from "./fields";
 import { fill, formatPercent } from "./format";
 import { StepHeading, useStepFocus } from "./step-heading";
 import { Stepper } from "./stepper";
@@ -34,8 +35,9 @@ import type {
 
 // Reserva de mesa VIP (CHECKOUT-PROPIO.md §5): Mesa · Datos · Resumen · Pago.
 // Se cobra hoy el depósito de la tarifa (full_payment:false); el resto, en el
-// local. Nunca se enseñan cantidades de mesas disponibles: solo agotado o no
-// (el servidor ya no manda mesas ocultas ni bloqueadas: load-data.ts).
+// local. Nunca se enseñan cantidades de mesas disponibles, ni «Agotado»: una
+// zona llena dice «No disponible» (decisión del 30-nov-2026, punto 35; el
+// servidor ya no manda mesas ocultas ni bloqueadas: load-data.ts).
 
 type Step = 1 | 2 | 3;
 
@@ -93,7 +95,11 @@ export function VipFlow({ data, event, zones }: VipFlowProps) {
   const [people, setPeopleState] = useState(1);
   const [tableId, setTableIdState] = useState("");
   const [form, setForm] = useState<FormValues>(() => emptyForm());
-  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  // Errores a la vista (ver AttendeeFields) y de las casillas, tras Continuar.
+  const [shown, setShown] = useState<Record<string, boolean>>({});
+  const [consentErrors, setConsentErrors] = useState(false);
+  // Se pulsó Continuar sin elegir mesa: la barra dice qué falta.
+  const [selectTried, setSelectTried] = useState(false);
   const [consents, setConsentsState] = useState<Consents>(EMPTY_CONSENTS);
   const [website, setWebsite] = useState("");
   const [paying, setPaying] = useState(false);
@@ -101,6 +107,8 @@ export function VipFlow({ data, event, zones }: VipFlowProps) {
   const [changed, setChanged] = useState<ConditionsChanged | null>(null);
   const headingRef = useStepFocus(step);
   const changedRef = useRef<HTMLDivElement>(null);
+  const selectRef = useRef<HTMLElement>(null);
+  const detailsRef = useRef<HTMLElement>(null);
 
   // Vuelta atrás desde la pasarela (bfcache): el estado React vuelve intacto.
   useEffect(() => {
@@ -168,6 +176,30 @@ export function VipFlow({ data, event, zones }: VipFlowProps) {
     setStep((s) => (s === 3 ? 2 : 1));
   };
 
+  // Continuar nunca está deshabilitado (FOR-05): lo que falta se dice al
+  // pulsar y el foco va a la primera mesa elegible o al primer error.
+  const goToDetails = () => {
+    if (!rate) {
+      setSelectTried(true);
+      const radio = selectRef.current?.querySelector<HTMLElement>('input[type="radio"]:not(:disabled)') ?? null;
+      focusAndCenter(radio, radio?.closest("label") ?? null);
+      return;
+    }
+    setStep(2);
+  };
+  const goToSummary = () => {
+    if (!detailsValid) {
+      flushSync(() => {
+        setShown((prev) => ({ ...prev, ...Object.fromEntries(Object.keys(errors).map((k) => [k, true])) }));
+        setConsentErrors(true);
+      });
+      focusFirstInvalid(detailsRef.current);
+      return;
+    }
+    setPayError(null);
+    setStep(3);
+  };
+
   // Lo que se paga hoy es el depósito; si la tarifa no lo define, el total.
   const chargeNow = quote ? (quote.depositNow > 0 ? quote.depositNow : quote.total) : 0;
 
@@ -230,7 +262,7 @@ export function VipFlow({ data, event, zones }: VipFlowProps) {
       />
 
       {step === 1 && (
-        <section data-testid="step-select" aria-labelledby={headingId} className="mt-4 space-y-4">
+        <section ref={selectRef} data-testid="step-select" aria-labelledby={headingId} className="mt-4 space-y-4">
           {zones.map((z) => {
             const rates = zoneRates(z);
             const soldOut = zoneSoldOut(z);
@@ -251,9 +283,9 @@ export function VipFlow({ data, event, zones }: VipFlowProps) {
                   {soldOut && (
                     <span
                       data-testid="rate-soldout"
-                      className="rounded-full border border-white/15 bg-white/10 px-3 py-1 text-sm font-semibold uppercase tracking-wider text-white/85"
+                      className="shrink-0 whitespace-nowrap rounded-full border border-white/15 bg-white/10 px-3 py-1 text-sm font-semibold uppercase tracking-wider text-white/85"
                     >
-                      {t("checkout.soldOut")}
+                      {t("checkout.notAvailable")}
                     </span>
                   )}
                 </div>
@@ -319,7 +351,12 @@ export function VipFlow({ data, event, zones }: VipFlowProps) {
       )}
 
       {step === 2 && rate && (
-        <section data-testid="step-details" aria-labelledby={headingId} className="relative mt-4 space-y-5">
+        <section
+          ref={detailsRef}
+          data-testid="step-details"
+          aria-labelledby={headingId}
+          className="relative mt-4 space-y-5"
+        >
           <fieldset className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 sm:p-5">
             <legend className="px-1 text-sm font-semibold text-white">{t("checkout.vipContact")}</legend>
             <div className="mt-2">
@@ -329,19 +366,27 @@ export function VipFlow({ data, event, zones }: VipFlowProps) {
                 questions={NO_QUESTIONS}
                 form={form}
                 errors={errors}
-                touched={touched}
+                shown={shown}
+                onShownChange={(key, v) => setShown((prev) => ({ ...prev, [key]: v }))}
+                revealOnBlur
                 onValue={(slug, v) => {
                   invalidateSession();
                   setForm((f) => ({ ...f, values: { ...f.values, [slug]: v } }));
                 }}
                 onAnswer={() => undefined}
-                onBlur={(key) => setTouched((prev) => ({ ...prev, [key]: true }))}
                 t={t}
               />
             </div>
           </fieldset>
           <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 sm:p-5">
-            <ConsentFields value={consents} onChange={setConsents} origin={data.origin} locale={locale} idPrefix="vip" />
+            <ConsentFields
+              value={consents}
+              onChange={setConsents}
+              origin={data.origin}
+              locale={locale}
+              idPrefix="vip"
+              showErrors={consentErrors}
+            />
           </div>
           <Honeypot value={website} onChange={setWebsite} />
         </section>
@@ -430,7 +475,13 @@ export function VipFlow({ data, event, zones }: VipFlowProps) {
       <CheckoutBar
         total={formatEur(barTotal, locale)}
         caption={caption}
-        missing={step === 2 ? (missingText ?? undefined) : undefined}
+        missing={
+          step === 2
+            ? (missingText ?? undefined)
+            : step === 1 && selectTried && !rate
+              ? fill(t("checkout.missing"), { what: t("checkout.vipRate") })
+              : undefined
+        }
         error={payError ?? undefined}
         loading={paying ? t("checkout.paying") : undefined}
         fallbackHref={data.fallbackHref}
@@ -464,14 +515,7 @@ export function VipFlow({ data, event, zones }: VipFlowProps) {
             type="button"
             variant="outxide"
             data-testid="bar-continue"
-            onClick={() => {
-              if (step === 1 && rate) setStep(2);
-              else if (step === 2 && detailsValid) {
-                setPayError(null);
-                setStep(3);
-              }
-            }}
-            disabled={step === 1 ? !rate : !detailsValid}
+            onClick={step === 1 ? goToDetails : goToSummary}
             className={actionClass}
           >
             {t("checkout.continue")}

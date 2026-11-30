@@ -190,7 +190,6 @@ async function fillAttendee(form: Locator, index: number, tag: string): Promise<
   const email = `${tag}-${index + 1}@test.local`;
   await form.getByTestId("input-full_name").fill(`Asistente ${index + 1} ${tag}`);
   await form.getByTestId("input-email").fill(email);
-  await form.getByTestId("input-email-confirm").fill(email);
   // Teléfono y fecha solo si la tarifa los pide (rate.fields[]); el formulario
   // ya está pintado entero, así que count() no espera a nada.
   const phone = form.getByTestId("input-phone");
@@ -403,12 +402,18 @@ test.describe("Checkout propio (motor native)", () => {
     await page.goto(`/taquilla?event=${EVENT_REF}&fbclid=FB123&utm_campaign=sept26`);
     await expect(page.getByTestId("step-select")).toBeVisible({ timeout: 15_000 });
 
-    // Paso 1: tarifa y cantidad. Sin cantidad, no se puede continuar.
+    // Paso 1: tarifa y cantidad. Continuar nunca está deshabilitado (FOR-05):
+    // sin cantidad, la barra dice qué falta y el foco va al primer «Añadir».
     const card = rateCard(page, rate);
     await expect(card.getByTestId("rate-price")).toContainText("10,00 €");
     await expect(card.getByTestId("rate-fee")).toContainText("0,80 €");
-    await expect(page.getByTestId("bar-continue")).toBeDisabled();
+    await expect(page.getByTestId("bar-continue")).toBeEnabled();
+    await page.getByTestId("bar-continue").click();
+    await expect(page.getByTestId("step-select")).toBeVisible();
+    await expect(page.getByTestId("bar-missing")).toHaveText("Falta: Entradas");
+    await expect(page.getByTestId("qty-plus").first()).toBeFocused();
     await setStepper(card, 2, QTY);
+    await expect(page.getByTestId("bar-missing")).toHaveCount(0);
     // Importes como CADENA: Intl separa cifra y símbolo con espacio duro (U+00A0)
     // y Playwright solo normaliza espacios al comparar cadenas, no regex.
     await expect(page.getByTestId("bar-total")).toHaveText("21,60 €");
@@ -418,30 +423,49 @@ test.describe("Checkout propio (motor native)", () => {
     await page.getByTestId("bar-continue").click();
 
     // Paso 2: datos. Un formulario por asistente si la tarifa es nominativa.
-    // Con los campos vacíos la barra dice qué falta y no deja continuar.
+    // Con los campos vacíos la barra dice qué falta, pero nada sale en rojo
+    // antes de pulsar Continuar: ni al salir de un campo vacío ni de una
+    // casilla sin marcar (UXP-53). Sin «Confirma tu email» (punto 49).
     await expect(page.getByTestId("step-details")).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByTestId("bar-continue")).toBeDisabled();
     await expect(page.getByTestId("bar-missing")).toBeVisible();
+    await expect(page.getByTestId("input-email-confirm")).toHaveCount(0);
     const forms = page.getByTestId("attendee-form");
+    const first = forms.first();
+    await first.getByTestId("input-full_name").focus();
+    await first.getByTestId("input-email").focus();
+    await page.getByTestId("consent-adult").focus();
+    await page.getByTestId("consent-terms").focus();
+    await expect(page.getByTestId("field-error")).toHaveCount(0);
+    // Continuar sin datos: todos los errores a la vista y el foco al primero.
+    await expect(page.getByTestId("bar-continue")).toBeEnabled();
+    await page.getByTestId("bar-continue").click();
+    await expect(page.getByTestId("step-details")).toBeVisible();
+    await expect(first.getByTestId("input-full_name")).toBeFocused();
+    await expect(first.getByTestId("input-full_name")).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByTestId("consent-adult")).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByTestId("consent-terms")).toHaveAttribute("aria-invalid", "true");
     const formCount = await forms.count();
     expect(formCount, "al menos un formulario de asistente").toBeGreaterThanOrEqual(1);
     expect(formCount).toBeLessThanOrEqual(2);
     for (let i = 0; i < formCount; i++) await fillAttendee(forms.nth(i), i, tag);
     if (formCount === 2) await expect(page.getByTestId("copy-first")).toBeVisible();
+    // Al corregir, cada error se va.
+    await expect(forms.getByTestId("field-error")).toHaveCount(0);
 
-    // Emails distintos → error en vivo y barra bloqueada.
-    const first = forms.first();
-    await first.getByTestId("input-email-confirm").fill(`otro-${tag}@test.local`);
-    await first.getByTestId("input-email-confirm").blur();
+    // Email con formato mal: su error sale al salir del campo (formulario de
+    // 6 o más campos) y se va al corregirlo.
+    await first.getByTestId("input-email").fill("ana@");
+    await expect(first.getByTestId("field-error")).toHaveCount(0);
+    await first.getByTestId("input-email").blur();
     await expect(first.getByTestId("field-error").first()).toBeVisible();
     await expect(first.getByTestId("field-error").first()).toContainText(/email/i);
-    await expect(page.getByTestId("bar-continue")).toBeDisabled();
-    await first.getByTestId("input-email-confirm").fill(`${tag}-1@test.local`);
-    await first.getByTestId("input-email-confirm").blur();
+    await first.getByTestId("input-email").fill(`${tag}-1@test.local`);
     await expect(first.getByTestId("field-error")).toHaveCount(0);
 
-    // Sin consentimientos sigue bloqueada.
-    await expect(page.getByTestId("bar-continue")).toBeDisabled();
+    // Sin consentimientos: Continuar lleva el foco a la casilla +18.
+    await page.getByTestId("bar-continue").click();
+    await expect(page.getByTestId("step-details")).toBeVisible();
+    await expect(page.getByTestId("consent-adult")).toBeFocused();
     // Honeypot presente, vacío e imperceptible para una persona (fuera de
     // pantalla o bajo aria-hidden; Playwright cuenta como "visible" cualquier
     // caja no vacía, así que se mide directamente).
@@ -458,7 +482,7 @@ test.describe("Checkout propio (motor native)", () => {
       "el honeypot debe quedar fuera del alcance de una persona",
     ).toBe(true);
     await acceptConsents(page);
-    await expect(page.getByTestId("bar-continue")).toBeEnabled();
+    await expect(page.getByTestId("consent-adult")).toHaveAttribute("aria-invalid", "false");
     await page.getByTestId("bar-continue").click();
 
     // Paso 3: resumen = 20,00 + 1,60 = 21,60, con IVA incluido y sin desistimiento a la vista.
@@ -614,7 +638,6 @@ test.describe("Checkout propio (motor native)", () => {
     await expect(page.getByTestId("step-details")).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId("conditions-changed")).toHaveCount(0);
     await forms.first().getByTestId("input-email").fill(`${tag}-nuevo@test.local`);
-    await forms.first().getByTestId("input-email-confirm").fill(`${tag}-nuevo@test.local`);
     await page.getByTestId("bar-continue").click();
     await expect(page.getByTestId("step-summary")).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId("pay-confirm")).toHaveCount(0);
@@ -703,7 +726,6 @@ test.describe("Checkout propio (motor native)", () => {
     await advanceUntil(page, page.getByTestId("input-full_name"));
     await page.getByTestId("input-full_name").fill(`Reserva VIP ${tag}`);
     await page.getByTestId("input-email").fill(`${tag}-vip@test.local`);
-    await page.getByTestId("input-email-confirm").fill(`${tag}-vip@test.local`);
     await page.getByTestId("input-phone").fill("+34 600 000 002");
     await page.getByTestId("input-observations").fill(`Observaciones ${tag}`);
     await acceptConsents(page);
@@ -760,7 +782,6 @@ test.describe("Checkout propio (motor native)", () => {
     await advanceUntil(page, page.getByTestId("input-full_name"));
     await page.getByTestId("input-full_name").fill(`Reserva VIP ${tag}`);
     await page.getByTestId("input-email").fill(`${tag}-vip@test.local`);
-    await page.getByTestId("input-email-confirm").fill(`${tag}-vip@test.local`);
     await page.getByTestId("input-phone").fill("+34 600 000 002");
     await acceptConsents(page);
     await advanceUntil(page, page.getByTestId("pay-button"));
