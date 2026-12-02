@@ -68,7 +68,8 @@ export function HiruClient({ galleryData }: HiruClientProps) {
   });
 
   const scaleRaw = useTransform(scrollYProgress, [0, 1], [1, 0.85]);
-  const borderRadiusRaw = useTransform(scrollYProgress, [0, 1], [0, 32]);
+  // 0 → 32 px; × --squircle-scale para conservar la silueta en G2 (globals.css §15).
+  const borderRadiusRaw = useTransform(scrollYProgress, (p) => `calc(${p * 32}px * var(--squircle-scale))`);
   const scale = prefersReduced ? 1 : scaleRaw;
   const borderRadius = prefersReduced ? 0 : borderRadiusRaw;
 
@@ -78,7 +79,7 @@ export function HiruClient({ galleryData }: HiruClientProps) {
       <Navbar />
       <main id="contenido">
       <section ref={containerRef} className="relative h-screen flex items-center justify-center overflow-hidden">
-        <motion.div style={{ scale, borderRadius }} className="absolute inset-0 z-0 origin-center overflow-hidden will-change-transform">
+        <motion.div style={{ scale, borderRadius }} className="corner-g2 absolute inset-0 z-0 origin-center overflow-hidden will-change-transform">
           <Image
             src="/videos/hiru-hero-poster.jpg"
             alt=""

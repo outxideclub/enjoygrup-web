@@ -82,6 +82,9 @@ body {
 
   /* --- Border radius --- */
   --radius: 0.75rem;
+  /* Factor de las esquinas G2 (SUP-17): 1 en G1; 1,84 solo dentro del
+     @supports de la sección 15. Multiplica todos los radios de 8 px o más. */
+  --squircle-scale: 1;
 
   /* --- Shadow tokens (consumidos por las utilidades shadow-* vía @theme) --- */
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
@@ -174,12 +177,14 @@ body {
   --font-sans: var(--font-poppins);
   --font-display: var(--font-oswald);
 
-  /* Border radius */
-  --radius-lg: var(--radius);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
+  /* Border radius. Con `inline`, las utilidades llevan el valor y no la
+     variable: el × 1,84 de G2 entra por --squircle-scale (sección 15). */
+  --radius-lg: calc(var(--radius) * var(--squircle-scale));
+  --radius-md: calc((var(--radius) - 2px) * var(--squircle-scale));
+  --radius-sm: calc((var(--radius) - 4px) * var(--squircle-scale));
+  --radius-xl: calc((var(--radius) + 4px) * var(--squircle-scale));
+  --radius-2xl: calc((var(--radius) + 8px) * var(--squircle-scale));
+  --radius-3xl: calc(1.5rem * var(--squircle-scale));
 
   /* Shadows -- mapped for Tailwind utility classes */
   --shadow-xs: var(--shadow-xs);
@@ -737,5 +742,32 @@ html {
   textarea,
   select {
     font-size: 16px;
+  }
+}
+
+/* ─── 15. Esquinas G2 (SUP-17, receta 12 de la biblia) ───────────
+   Mejora progresiva: solo donde existe `corner-shape` (Chrome y Edge 139+).
+   Safari y Firefox se quedan en G1, exactamente como antes. Los radios de
+   8 px o más pasan a squircle y crecen × 1,84, que conserva el punto a 45°:
+   la misma silueta con curvatura continua. Se quedan en G1, porque no están
+   en la lista: píldoras y círculos (rounded-full, 9999px) y radios de menos
+   de 8 px (rounded, emp-plate, ox-plate, emp-checkbox, scrollbar).
+   Una clase de radio nueva (o una variante, md:rounded-xl) se suma aquí;
+   un radio propio, con × var(--squircle-scale) y la clase corner-g2. */
+@supports (corner-shape: squircle) {
+  :root {
+    --squircle-scale: 1.84;
+  }
+
+  .rounded-sm,
+  .rounded-md,
+  .rounded-lg,
+  .rounded-xl,
+  .rounded-2xl,
+  .rounded-3xl,
+  .corner-g2,
+  .theme-empresas .emp-field,
+  .theme-empresas .emp-faq summary {
+    corner-shape: squircle;
   }
 }

@@ -200,7 +200,7 @@
 .theme-empresas .emp-field {
   width: 100%;
   min-width: 0;
-  border-radius: 0.75rem;
+  border-radius: calc(0.75rem * var(--squircle-scale)); /* G2: globals.css §15 */
   border: 1px solid var(--emp-field-border);
   background: var(--emp-input);
   padding: 0.75rem 1rem;
@@ -273,7 +273,7 @@
 .theme-empresas .emp-faq summary:focus-visible {
   outline: 2px solid var(--emp-enjoy);
   outline-offset: 2px;
-  border-radius: 0.5rem;
+  border-radius: calc(0.5rem * var(--squircle-scale)); /* G2: globals.css §15 */
 }
 .theme-empresas .emp-faq[open] .emp-faq-icon {
   transform: rotate(45deg);

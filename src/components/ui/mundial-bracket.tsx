@@ -54,7 +54,7 @@ const SIZES: Record<
   screen: {
     col: "w-[16.5vw] shrink-0",
     gap: "gap-[1vw]",
-    cell: "rounded-[0.8vw] p-[0.7vw]",
+    cell: "corner-g2 rounded-[calc(0.8vw*var(--squircle-scale))] p-[0.7vw]",
     head: "mb-[0.6vw] text-[1vw]",
     flag: "h-[1.5vw] w-[1.5vw]",
     flagPx: 28,
