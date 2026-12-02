@@ -126,7 +126,10 @@ export function Navbar({ linkOrigin = "", ticketsMode = false }: NavbarProps) {
   }, [menuOpen]);
 
   return (
-    <header className="fixed top-0 left-0 right-0 z-50">
+    // Arriba la cabecera va sobre el vídeo del hero, que cambia de color: anillo
+    // de dos tonos, blanco con un halo oscuro debajo, que se ve sobre cualquier
+    // fotograma (A11Y-35). El rosa de la marca bajaba de 3:1 sobre el rosa de Enjoy.
+    <header className="fixed top-0 left-0 right-0 z-50 [&_:focus-visible]:outline-white [&_:focus-visible]:shadow-[0_0_0_4px_rgb(10_10_10/0.9)]">
       <nav
         className={cn(
           "mx-auto mt-3 max-w-6xl px-6 transition-all duration-500",

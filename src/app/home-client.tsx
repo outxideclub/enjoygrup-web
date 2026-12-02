@@ -235,7 +235,8 @@ export function HomeClient({
                   {t(`home.${activeBiz.id}Description`)}
                 </p>
                 <div className="flex flex-wrap gap-4">
-                  <Button asChild size="lg" className="btn-magnetic rounded-full px-8 bg-white text-black hover:bg-white/90">
+                  {/* Sobre el vídeo: anillo blanco sobre el hueco oscuro de Button, de dos tonos (A11Y-35). */}
+                  <Button asChild size="lg" className="btn-magnetic rounded-full px-8 bg-white text-black hover:bg-white/90 focus-visible:ring-white">
                     <Link href={localizedPath(activeBiz.href, locale)}>
                       {t("common.explore")} {activeBiz.name}
                       <ArrowRight className="ml-2 h-4 w-4" />
