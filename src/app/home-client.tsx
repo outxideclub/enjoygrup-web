@@ -269,14 +269,14 @@ export function HomeClient({
           <button
             onClick={() => { prev(); setAutoPlay(false); }}
             aria-label={t("gallery.previous")}
-            className="btn-magnetic p-3 rounded-full border border-white/10 hover:bg-white/10 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/60"
+            className="btn-magnetic p-3 rounded-full border border-white/10 hover:bg-white/10 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white focus-visible:shadow-[0_0_0_6px_#000]"
           >
             <ChevronLeft className="h-6 w-6 text-white" />
           </button>
           <button
             onClick={() => { next(); setAutoPlay(false); }}
             aria-label={t("gallery.next")}
-            className="btn-magnetic p-3 rounded-full border border-white/10 hover:bg-white/10 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/60"
+            className="btn-magnetic p-3 rounded-full border border-white/10 hover:bg-white/10 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white focus-visible:shadow-[0_0_0_6px_#000]"
           >
             <ChevronRight className="h-6 w-6 text-white" />
           </button>
@@ -287,7 +287,7 @@ export function HomeClient({
                 onClick={() => { setIndex(i); setAutoPlay(false); }}
                 aria-label={businesses[i].name}
                 aria-current={i === index ? "true" : undefined}
-                className={`h-2 rounded-full transition-all duration-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/60 ${i === index ? 'w-10 bg-white' : 'w-3 bg-white/25 hover:bg-white/40'}`}
+                className={`h-2 rounded-full transition-all duration-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white focus-visible:shadow-[0_0_0_6px_#000] ${i === index ? 'w-10 bg-white' : 'w-3 bg-white/25 hover:bg-white/40'}`}
               />
             ))}
           </div>
@@ -329,7 +329,7 @@ export function HomeClient({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8">
             {businesses.map((biz, i) => (
               <ScrollReveal key={biz.name} delay={i * 0.15}>
-                <Link href={localizedPath(biz.href, locale)} className="group block h-full">
+                <Link href={localizedPath(biz.href, locale)} className="group block h-full rounded-2xl">
                   <div className="card-hover relative aspect-[3/4] overflow-hidden rounded-2xl will-change-transform group-hover:scale-[1.02]">
                     {/* Background photo */}
                     <Image

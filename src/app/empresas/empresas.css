@@ -217,6 +217,9 @@
 .theme-empresas .emp-field:focus {
   border-color: var(--emp-enjoy);
   box-shadow: 0 0 0 2px var(--emp-enjoy);
+  /* Invisible en normal; en colores forzados es el único anillo (A11Y-34). */
+  outline: 2px solid transparent;
+  outline-offset: 2px;
 }
 .theme-empresas .emp-field[aria-invalid="true"] {
   border-color: var(--emp-error);

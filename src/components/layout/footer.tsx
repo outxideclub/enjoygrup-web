@@ -55,7 +55,7 @@ function NewsletterForm({ linkOrigin }: { linkOrigin: string }) {
           onChange={(e) => { setEmail(e.target.value); setStatus("idle"); }}
           placeholder={t("footer.newsletterPlaceholder")}
           aria-label={t("footer.newsletterPlaceholder")}
-          className="min-w-0 flex-1 rounded-full border border-white/10 bg-white/5 px-4 py-2.5 text-sm text-white placeholder:text-white/50 outline-none focus:border-white/25 focus-visible:ring-2 focus-visible:ring-white/70 transition-colors"
+          className="min-w-0 flex-1 rounded-full border border-white/10 bg-white/5 px-4 py-2.5 text-sm text-white placeholder:text-white/50 focus-visible:outline-hidden focus:border-white/25 focus-visible:ring-2 focus-visible:ring-white/70 transition-colors"
         />
         <button
           type="submit"

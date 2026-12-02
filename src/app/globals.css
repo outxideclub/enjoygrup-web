@@ -589,6 +589,19 @@ body {
 }
 
 /* ─── 10. Focus Ring ─────────────────────────────────────────── */
+/* Anillo por defecto (A11Y-33). El de Chrome (`outline: auto` en #101010) no
+   se veía sobre el fondo oscuro, y las utilidades `focus-visible:outline-2`
+   sin color lo heredaban. 2 px del color de la marca de la página (--ring
+   cambia con .theme-enjoy, -outxide y -hiru), a 2 px del borde: sigue la
+   forma del elemento, también la squircle G2 de la sección 15. En la capa
+   base: lo que ya trae su propio foco (utilidades, empresas.css) manda. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
 .focus-ring {
   outline: none;
 }
