@@ -61,7 +61,7 @@ export function OutxidiousAlertsForm() {
           className="ox-input min-h-[48px] flex-1 rounded-full px-5 text-base outline-none"
         />
         <button type="submit" disabled={status === "loading"} className="ox-btn">
-          {status === "loading" ? "…" : t("agenda.alertsSubmit")}
+          {status === "loading" ? t("common.sending") : t("agenda.alertsSubmit")}
         </button>
       </form>
       <label className="mt-3 flex cursor-pointer items-start gap-2 text-left">
@@ -84,6 +84,7 @@ export function OutxidiousAlertsForm() {
       {/* Información básica de primera capa (art. 11 LOPDGDD) */}
       <p className="ox-legal mt-2 text-left text-[11px] leading-relaxed">{t("agenda.alertsInfoLayer")}</p>
       <div aria-live="polite" role="status" className="mt-2 min-h-[1.25rem] text-left text-sm">
+        {status === "loading" && <p className="sr-only">{t("common.sending")}</p>}
         {status === "success" && <p className="ox-title">{t("agenda.alertsSuccess")}</p>}
         {status === "error" && (
           <p className="ox-accent">

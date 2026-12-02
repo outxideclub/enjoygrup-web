@@ -62,7 +62,7 @@ function NewsletterForm({ linkOrigin }: { linkOrigin: string }) {
           disabled={status === "loading"}
           className="btn-magnetic flex items-center justify-center gap-1.5 rounded-full bg-white px-5 py-2.5 text-sm font-medium text-black hover:bg-white/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed sm:shrink-0"
         >
-          {status === "loading" ? "..." : t("footer.newsletterSubmit")}
+          {status === "loading" ? t("common.sending") : t("footer.newsletterSubmit")}
           {status !== "loading" && <ArrowRight size={14} />}
         </button>
       </form>
@@ -86,6 +86,7 @@ function NewsletterForm({ linkOrigin }: { linkOrigin: string }) {
         {t("footer.newsletterInfoLayer")}
       </p>
       <div aria-live="polite" role="status">
+        {status === "loading" && <p className="sr-only">{t("common.sending")}</p>}
         {status === "success" && (
           <p className="text-xs text-green-400">{t("footer.newsletterSuccess")}</p>
         )}

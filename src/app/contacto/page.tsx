@@ -294,11 +294,12 @@ export default function ContactPage() {
                     ) : (
                       <Send className="mr-2 h-4 w-4" />
                     )}
-                    {t("contact.formSubmit")}
+                    {isLoading ? t("common.sending") : t("contact.formSubmit")}
                   </Button>
 
                   {/* Status messages — región viva para que el lector de pantalla los anuncie */}
                   <div aria-live="polite" role="status">
+                    {isLoading && <p className="sr-only">{t("common.sending")}</p>}
                     {status === "success" && (
                       <div className="flex items-center gap-3 rounded-xl border border-green-500/20 bg-green-500/10 p-4">
                         <CheckCircle2 className="h-5 w-5 text-green-400 flex-shrink-0" aria-hidden />

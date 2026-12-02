@@ -203,7 +203,7 @@ export default function CartaAdminPage() {
           className="inline-flex items-center gap-2 rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-500 disabled:opacity-50 transition-colors"
         >
           {saving ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
+            <Loader2 className="h-4 w-4 animate-spin [--latido-min:0.8]" />
           ) : saved ? (
             <Check className="h-4 w-4" />
           ) : (
@@ -233,8 +233,10 @@ export default function CartaAdminPage() {
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center py-20">
-          <Loader2 className="h-6 w-6 text-zinc-500 animate-spin" />
+        <div className="flex items-center justify-center gap-3 py-20 text-sm text-zinc-400">
+          {/* Con movimiento reducido late (EST-23); a 0,8 el trazo sigue a 3:1 sobre zinc-950. */}
+          <Loader2 className="h-6 w-6 text-zinc-500 animate-spin [--latido-min:0.8]" />
+          Cargando…
         </div>
       ) : (
         <div className="space-y-4">

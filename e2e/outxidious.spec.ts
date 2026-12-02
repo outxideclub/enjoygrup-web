@@ -894,7 +894,8 @@ test.describe("OUTXIDIOUS · lógica pura", () => {
     }
     const picked = pickDictionary(es, dictionaryScopeFor(OUTXIDIOUS_PATH)!) as unknown as Record<string, Record<string, string>>;
     expect(Object.keys(picked).sort()).toEqual(["agenda", "ageVerification", "common", "cookieBanner", "error", "outxidious"].sort());
-    expect(Object.keys(picked.common)).toEqual(["language"]);
+    // Selector de idioma, «Cargando…» de su loading.tsx y «Enviando…» del botón de avisos (EST-23).
+    expect(Object.keys(picked.common)).toEqual(["language", "loading", "sending"]);
     expect(Object.keys(picked.agenda).every((k) => k.startsWith("alerts"))).toBe(true);
     // El recorte no lleva léxico vetado (es lo que viaja en el payload RSC).
     expectCleanHtml(JSON.stringify(picked), "diccionario recortado");

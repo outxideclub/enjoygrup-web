@@ -731,6 +731,21 @@ html {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+
+  /* Cargadores (EST-23, receta 13 de la biblia): el apagado de arriba los
+     dejaba quietos en su último fotograma y la página parecía colgada. Con
+     reduce no giran: laten en opacidad (1 → 0,5 → 1 cada 2 s) junto a su
+     texto. Gana al `*` por especificidad (los dos son !important). Los
+     esqueletos de loading.tsx sí se quedan quietos, con «Cargando…» (GAD-08). */
+  .animate-spin {
+    animation: cargador-late 2s cubic-bezier(0.4, 0, 0.6, 1) infinite !important;
+  }
+}
+
+/* Latido del cargador. Si a 0,5 el trazo no llega a 3:1 sobre su fondo, el
+   elemento sube el mínimo con [--latido-min:…] (EST-23). */
+@keyframes cargador-late {
+  50% { opacity: var(--latido-min, 0.5); }
 }
 
 /* ─── 14. Sin auto-zoom en iOS ───────────────────────────────────

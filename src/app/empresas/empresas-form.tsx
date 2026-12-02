@@ -632,12 +632,17 @@ export function EmpresasForm({ copy = {} }: { copy?: EmpresasFormCopy }) {
         </p>
       </div>
 
+      {/* Vacía al cargar y antes del botón (space-y no le suma margen); anuncia «Enviando…» al empezar (GAD-11). El resultado lo anuncian el éxito o el error. */}
+      <p role="status" className="sr-only">
+        {sending ? tx("sending") : ""}
+      </p>
       <button
         type="submit"
         disabled={sending}
         className="emp-btn w-full disabled:cursor-not-allowed disabled:opacity-60"
       >
-        {sending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />}
+        {/* Con movimiento reducido late en vez de girar; a 0,6 el trazo sigue a 3:1 sobre el rosa (EST-23). */}
+        {sending ? <Loader2 className="h-4 w-4 animate-spin [--latido-min:0.6]" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />}
         {sending ? tx("sending") : tx("submit")}
       </button>
 

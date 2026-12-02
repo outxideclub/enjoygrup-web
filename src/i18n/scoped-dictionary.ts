@@ -35,6 +35,9 @@ const SCOPES: Record<string, readonly string[]> = {
     "cookieBanner",
     // Selector de idioma de la cabecera.
     "common.language",
+    // Texto de su loading.tsx y del botón de avisos mientras envía (EST-23).
+    "common.loading",
+    "common.sending",
     // error.tsx propio de la landing.
     "error",
     // Formulario de avisos: los MISMOS textos legales que el de /agenda.
@@ -69,6 +72,9 @@ const SCOPES: Record<string, readonly string[]> = {
     "common.language",
     "common.discover",
     "common.events",
+    // loading.tsx raíz y botón del boletín del pie mientras envía (EST-23).
+    "common.loading",
+    "common.sending",
     // Pie (Footer con adLanding), sin «footer.enjoyCocktails».
     "footer.tagline",
     "footer.enjoyTerrace",

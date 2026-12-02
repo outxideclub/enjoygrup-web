@@ -59,7 +59,7 @@ export function EventAlertsForm() {
           disabled={status === "loading"}
           className="btn-magnetic flex items-center gap-1.5 rounded-full bg-outxide px-5 py-2.5 text-sm font-semibold text-black transition-colors hover:bg-outxide/90 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {status === "loading" ? "..." : t("agenda.alertsSubmit")}
+          {status === "loading" ? t("common.sending") : t("agenda.alertsSubmit")}
           {status !== "loading" && <ArrowRight size={14} />}
         </button>
       </form>
@@ -82,6 +82,7 @@ export function EventAlertsForm() {
         {t("agenda.alertsInfoLayer")}
       </p>
       <div aria-live="polite" role="status">
+        {status === "loading" && <p className="sr-only">{t("common.sending")}</p>}
         {status === "success" && (
           <p className="text-xs text-green-400">{t("agenda.alertsSuccess")}</p>
         )}
